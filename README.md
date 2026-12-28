@@ -1,4 +1,4 @@
-# preflightsec
+# Preflightsec
 
 A security check for websites built with AI tools. It scans your live site, your source code, or both, and writes a report in plain language: what is wrong, why it matters, and how to fix it. Each problem comes with a complete prompt for your AI coding assistant: the explanation, the exact code, the fix and how to check it. One button copies a single prompt for the whole report.
 
