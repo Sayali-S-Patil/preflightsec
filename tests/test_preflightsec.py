@@ -25,7 +25,7 @@ from preflightsec.guidance import GUIDANCE
 from preflightsec.http import Client, FetchError, Response
 from preflightsec.report import fix_prompt, full_prompt, group, to_html, to_json, to_markdown
 from preflightsec.rules import RULES, ScanResult
-from preflightsec.secrets import find_secrets, find_supabase, mask
+from preflightsec.secrets import _PATTERNS, find_secrets, find_supabase, mask
 from preflightsec.web import WebScanner
 
 
@@ -124,7 +124,47 @@ class DatabaseTests(unittest.TestCase):
         self.assertNotIn("ann@example.com", to_json(scanner.result, "x", "now"))
 
 
+_LETTERS = "aB3dE5gH7jK9mN1pQ3sT5vW7xY9zA2cD4fG6hJ8k"
+_HEX = "a1b2c3d4e5f60718" * 4
+
+# One made-up key per pattern in secrets.py: (name, start, rest).
+# Keep the two parts separate so GitHub does not mistake them for real keys.
+KEY_SAMPLES = [
+    ("Anthropic API key", "sk-ant-", _LETTERS),
+    ("OpenAI API key", "sk-proj-", _LETTERS),
+    ("OpenRouter API key", "sk-or-v1-", _HEX),
+    ("Stripe live secret key", "sk_live_", _LETTERS),
+    ("Stripe test secret key", "rk_test_", _LETTERS),
+    ("Stripe webhook secret", "whsec_", _LETTERS),
+    ("Supabase secret key", "sb_secret_", _LETTERS),
+    ("AWS access key ID", "AKIA", "Q3EGR7TUWY2ZBC4D"),
+    ("GitHub token", "ghp_", _LETTERS),
+    ("GitLab token", "glpat-", _LETTERS),
+    ("npm token", "npm_", _LETTERS[:36]),
+    ("Slack token", "xoxb-", "123456789012-" + _LETTERS),
+    ("SendGrid API key", "SG.", _LETTERS[:22] + "." + _LETTERS),
+    ("Resend API key", "re_", "aB3dE5gH_" + _LETTERS[:24]),
+    ("Hugging Face token", "hf_", _LETTERS),
+    ("Groq API key", "gsk_", _LETTERS + _LETTERS[:12]),
+    ("Replicate token", "r8_", _LETTERS),
+    ("Telegram bot token", "123456789:", "AA" + _LETTERS[:33]),
+    ("Private key", "-----BEGIN PRIVATE ", "KEY-----\n" + _HEX),
+    ("Database URL with password", "postgres://", "app:s3cr3tpw@db.my-shop.test/x"),
+    ("Google API key (check that it is restricted in Google Cloud)", "AIza", _LETTERS[:35]),
+]
+
+
 class SecretTests(unittest.TestCase):
+    def test_every_key_type_is_recognised(self):
+        for name, start, rest in KEY_SAMPLES:
+            with self.subTest(name):
+                found = list(find_secrets(f'const key = "{start}{rest}";'))
+                self.assertEqual([secret.name for secret in found], [name])
+                self.assertNotIn(rest, found[0].redacted)
+
+    def test_every_pattern_has_a_sample(self):
+        self.assertEqual({name for name, _, _ in KEY_SAMPLES}, {name for name, _, _ in _PATTERNS})
+
     def test_supabase_roles(self):
         self.assertEqual(len(list(find_secrets(fake_jwt("service_role")))), 1)
         self.assertEqual(list(find_secrets(fake_jwt("anon"))), [])

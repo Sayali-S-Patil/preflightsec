@@ -1,0 +1,32 @@
+name: False alarm
+description: The scanner reported something that is not a problem
+labels: ["false alarm"]
+body:
+  - type: markdown
+    attributes:
+      value: Please remove real keys, addresses and customer data before posting.
+  - type: input
+    id: rule
+    attributes:
+      label: What was reported
+      description: The title from the report, such as "Route may let users open each other's data"
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: Smallest code or response that triggers it
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it is safe
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `preflightsec --version`
