@@ -75,7 +75,7 @@ The command exits with code 1 when it finds a high or critical problem. Change t
 - uses: actions/checkout@v4
   with:
     fetch-depth: 0  # include git history
-- run: python -m pip install git+https://github.com/rom4inpr/preflightsec
+- run: python -m pip install git+https://github.com/roggzy/preflightsec
 - run: preflightsec --code . -o report.md
 ```
 

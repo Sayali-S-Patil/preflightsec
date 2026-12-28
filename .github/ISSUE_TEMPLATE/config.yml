@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
   - name: Security problem in preflightsec itself
-    url: https://github.com/rom4inpr/preflightsec/security/advisories/new
+    url: https://github.com/roggzy/preflightsec/security/advisories/new
     about: Please report it privately, not in a public issue.
