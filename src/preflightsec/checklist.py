@@ -82,6 +82,8 @@ def checklist(result: ScanResult) -> list[Status]:
         missing = [s for s in topic.scopes if s not in result.scopes]
         ignored = sorted(set(topic.rules) & result.ignored)
         todo = "; ".join(dict.fromkeys(SCOPES[s] for s in missing))
+        if result.platform:  # most site builder customers have no source code
+            todo = todo.replace(SCOPES["code"], f"{SCOPES['code']} if you wrote your own code for {result.platform}")
         manual = topic.manual
         if topic.name == "Spend cap":
             manual += (" for: " + ", ".join(sorted(result.providers)) if result.providers else "") + "."

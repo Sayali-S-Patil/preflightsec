@@ -118,7 +118,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"\n{verdict(groups)}\n")
     for g in groups:
         places = f" ({len(g.findings)} places)" if len(g.findings) > 1 else ""
-        print(f"  {g.first.severity.upper():<9} {g.first.title}{places}")
+        managed = f" [{g.managed_by} controls this]" if g.managed_by else ""
+        print(f"  {g.first.severity.upper():<9} {g.first.title}{places}{managed}")
     print("\nSecurity checklist")
     for row in checklist(result):
         print(f"  {row.status:<18}{row.topic}")

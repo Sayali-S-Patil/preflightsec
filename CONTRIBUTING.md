@@ -23,6 +23,7 @@ python -m unittest discover -s tests
 | `code.py` | Reads source files and dependencies |
 | `endpoints.py` | Finds API routes and what each one is missing |
 | `web.py` | Scans the live site |
+| `platforms.py` | Recognises site builders such as Wix and adapts the advice |
 | `rules.py` | Title, severity, impact and fix for each problem |
 | `guidance.py` | What exactly is wrong, and how to check the fix |
 | `checklist.py` | Groups problems into the topics in the report |

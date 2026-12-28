@@ -23,6 +23,7 @@ from preflightsec.code import CodeScanner, parse_lock
 from preflightsec.git_history import find_git, scan_history
 from preflightsec.guidance import GUIDANCE
 from preflightsec.http import Client, FetchError, Response
+from preflightsec.platforms import PLATFORMS, detect
 from preflightsec.report import fix_prompt, full_prompt, group, to_html, to_json, to_markdown
 from preflightsec.rules import RULES, ScanResult
 from preflightsec.secrets import _PATTERNS, find_secrets, find_supabase, mask
@@ -93,6 +94,69 @@ class WebTests(unittest.TestCase):
                 self.reply(302, "", Location="https://example.com/")
         with self.assertRaises(FetchError):
             scan_site(Elsewhere, active=False)
+
+
+class PlatformTests(unittest.TestCase):
+    HEADERS = {
+        "wix": {"x-wix-request-id": "1.2"},
+        "shopify": {"Powered-By": "Shopify"},
+        "webflow": {"x-wf-region": "us-east-1"},
+        "framer": {"Server": "Framer/e134670"},
+        "squarespace": {"Server": "Squarespace"},
+    }
+
+    @staticmethod
+    def message(headers: dict[str, str]) -> Message:
+        m = Message()
+        for name, value in headers.items():
+            m[name] = value
+        return m
+
+    @staticmethod
+    def wix_site(body: str = "<p>Shop</p>", **headers: str):
+        class Site(SafeSite):
+            def do_GET(self):
+                found = self.path == "/"
+                self.reply(200 if found else 404, "<!doctype html>" + body if found else "", **headers)
+        return scan_site(Site, active=False)
+
+    def test_every_builder_is_recognised(self):
+        self.assertEqual(set(self.HEADERS), set(PLATFORMS))
+        for key, headers in self.HEADERS.items():
+            self.assertIs(detect(self.message(headers)), PLATFORMS[key])
+
+    def test_sites_whose_owner_controls_the_server_are_not(self):
+        for headers in ({}, {"Server": "cloudflare"}, {"Powered-By": "Shopify, Oxygen, Hydrogen"}, {"Powered-By": "Express"}):
+            self.assertIsNone(detect(self.message(headers)))
+        exported = self.wix_site('<meta name="generator" content="Webflow"><html data-wf-site="1">')
+        self.assertEqual(exported.platform, "")
+        self.assertFalse(any(f.managed_by for f in exported.findings))
+
+    def test_builder_problems_get_advice_and_no_prompt(self):
+        result = self.wix_site(x_wix_request_id="1", Set_Cookie="ssr-caching=a; Path=/")
+        self.assertTrue({"no-csp", "clickjacking", "cookie-flags"} <= rules(result))
+        self.assertTrue(all(f.managed_by == "Wix" for f in result.findings))
+        page = to_html(result, "x", "now")
+        self.assertNotIn("data-copy=", page.split("<script>")[0])
+        self.assertIn("Wix controls the medium ones", page)
+        self.assertIn("Wix Enterprise", to_markdown(result, "x", "now"))
+        self.assertEqual({f["managed_by"] for f in json.loads(to_json(result, "x", "now"))["findings"]}, {"Wix"})
+        self.assertIn("if you wrote your own code for Wix", " ".join(row.note for row in checklist(result)))
+
+    def test_other_problems_on_a_builder_keep_their_prompt(self):
+        result = self.wix_site(f"<script>k='{FAKE_STRIPE}'</script>", x_wix_request_id="1")
+        secret = next(g for g in group(result) if g.first.rule_id == "secret-in-page")
+        self.assertEqual(secret.managed_by, "")
+        page = to_html(result, "x", "now")
+        self.assertIn("Do not launch yet", page)
+        self.assertIn("Copy one prompt to fix it<", page)
+        self.assertNotIn("Problem 2:", page)
+
+    def test_framer_customers_still_see_the_header_to_add(self):
+        result = self.wix_site(Framer_Site_Id="1")
+        fix = next(f.fix for f in result.findings if f.rule_id == "clickjacking")
+        self.assertIn("Site Settings", fix)
+        self.assertIn("frame-ancestors", fix)
 
 
 class DatabaseTests(unittest.TestCase):

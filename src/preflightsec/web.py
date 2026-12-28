@@ -18,6 +18,7 @@ from typing import Callable
 from urllib.parse import parse_qsl, quote, urlencode, urljoin, urlsplit, urlunsplit
 
 from .http import Client, FetchError, Response
+from .platforms import adapt, detect
 from .rules import ScanResult
 from .secrets import find_secrets, find_supabase
 
@@ -184,6 +185,9 @@ class WebScanner:
             failures = len(self._failed) - before
             self.result.checked.append(name + (f" ({failures} request(s) failed)" if failures else ""))
 
+        platform = detect(home.headers)
+        if platform:
+            adapt(self.result, platform)
         self.result.checked.append(
             f"{self.client.requests_sent} requests, {len(self.pages)} page(s), {len(self.scripts)} script file(s)")
         self.result.not_checked.append(

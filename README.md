@@ -53,6 +53,10 @@ Every report ends with a checklist that gives each of these topics a status.
 
 Run `preflightsec --list-rules` for the full list.
 
+## Sites made with a site builder
+
+The scanner recognises live sites hosted by Wix, Shopify, Webflow, Framer and Squarespace. Their owners cannot edit the server, so for security headers and cookies the report says who controls the setting and what you can do, instead of giving you a prompt for code you do not have.
+
 ## What it cannot do
 
 **A clean report does not mean your site is secure.** The scanner finds problems and explains the fix; it never changes your code or settings. It does not log in, so it can only point at code that seems to be missing a permission check. It cannot see the spending limits in your OpenAI, Supabase or hosting account, and it does not flood your site to test rate limits. For those topics the checklist says "Confirm yourself" and explains how.

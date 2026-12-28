@@ -44,13 +44,21 @@ class Group:
 
     @property
     def verify(self) -> str:
+        if self.managed_by:
+            return "If you change it, scan the site again."
         return GUIDANCE[self.first.rule_id][1]
+
+    @property
+    def managed_by(self) -> str:
+        """The site builder that controls this, if the owner's code does not."""
+        return self.first.managed_by
 
 
 def group(result: ScanResult) -> list[Group]:
-    groups: dict[tuple[str, str, str], Group] = {}
+    groups: dict[tuple[str, ...], Group] = {}
     for finding in result.findings:
-        groups.setdefault((finding.rule_id, finding.severity, finding.title), Group([])).findings.append(finding)
+        key = (finding.rule_id, finding.severity, finding.title, finding.managed_by)
+        groups.setdefault(key, Group([])).findings.append(finding)
     return sorted(groups.values(), key=lambda g: (severity_rank(g.first.severity),
                                                   list(CONFIDENCE).index(g.first.rule.confidence), g.first.title))
 
@@ -61,7 +69,10 @@ def verdict(groups: list[Group]) -> str:
         return "Do not launch yet. Fix the critical problems first."
     if "high" in levels:
         return "Fix the high-severity problems before launch."
-    if "medium" in levels:
+    medium = [g for g in groups if g.first.severity == "medium"]
+    if medium and all(g.managed_by for g in medium):
+        return f"No critical or high-severity problems found. {medium[0].managed_by} controls the medium ones."
+    if medium:
         return "No critical or high-severity problems found. Some things are worth fixing."
     return "No serious problems found in what was checked."
 
@@ -124,6 +135,7 @@ def to_json(result: ScanResult, target: str, when: str) -> str:
     return json.dumps({
         "tool": "preflightsec", "version": __version__, "target": target, "scanned_at": when,
         "findings": [{"rule": f.rule_id, "severity": f.severity, "confidence": f.rule.confidence, "title": f.title,
+                      "managed_by": f.managed_by,
                       "location": f.location, "evidence": f.evidence, "code": f.context, "what": g.what,
                       "why": f.rule.why, "fix": f.fix, "verify": g.verify}
                      for g in group(result) for f in g.findings],
@@ -138,7 +150,8 @@ def to_markdown(result: ScanResult, target: str, when: str) -> str:
            *(f"| {s.topic} | {s.status} | {s.note.replace('|', '/')} |" for s in checklist(result)), ""]
     for g in groups:
         f = g.first
-        out += [f"## [{f.severity.upper()}] {f.title}", "", f"*{CONFIDENCE[f.rule.confidence]}*", "",
+        managed = f". {g.managed_by} controls this" if g.managed_by else ""
+        out += [f"## [{f.severity.upper()}] {f.title}", "", f"*{CONFIDENCE[f.rule.confidence]}{managed}*", "",
                 f"**What is wrong:** {g.what}", "", f"**Why it matters:** {f.rule.why}", "",
                 f"**How to fix it:** {f.fix}", "", f"**How to check the fix:** {g.verify}", ""]
         out += [f"- {_code(x.location)}" + (f": {_code(x.evidence)}" if x.evidence else "") for x in g.findings[:MAX_LOCATIONS]]
@@ -174,16 +187,22 @@ def _card(number: int, g: Group, target: str) -> str:
         places += f"<li>and {len(g.findings) - MAX_LOCATIONS} more (see the JSON report)</li>"
     facts = "".join(f"<div><h3>{title}</h3><p>{_prose(text)}</p></div>" for title, text in (
         ("What is wrong", g.what), ("Why it matters", f.rule.why), ("How to fix it", f.fix), ("How to check the fix", g.verify)))
+    if g.managed_by:
+        ask = (f'<div class="ask"><h3>{g.managed_by} controls this</h3><p>It is not in your code, so there is no prompt for an '
+               "AI assistant. Follow “How to fix it” above.</p></div>")
+    else:
+        ask = (
+            '<div class="ask"><h3>Let your AI assistant fix it</h3><p>The prompt includes the explanation, every location above and how to check the fix.</p>'
+            f'<button type="button" class="btn" data-copy="p{number}">Copy fix prompt</button>'
+            f'<details class="show"><summary>Read the prompt</summary><textarea id="p{number}" readonly spellcheck="false" '
+            f'aria-label="Fix prompt">{escape(fix_prompt(g, target))}</textarea></details></div>')
     return (
         f'<details class="item" data-level="{f.severity}"{" open" if number == 1 else ""}><summary>'
         f'<span class="sev" style="color:var(--{f.severity})">{f.severity}</span><span class="name">{escape(f.title)}</span>'
         f'<span class="places">{_count(len(g.findings), "place")}</span></summary><div class="body">'
         f'<p class="conf">{CONFIDENCE[f.rule.confidence]}</p><div class="facts">{facts}</div>'
         f'<div class="where"><h3>Where it is</h3><ul>{places}</ul></div>'
-        f'<div class="ask"><h3>Let your AI assistant fix it</h3><p>The prompt includes the explanation, every location above and how to check the fix.</p>'
-        f'<button type="button" class="btn" data-copy="p{number}">Copy fix prompt</button>'
-        f'<details class="show"><summary>Read the prompt</summary><textarea id="p{number}" readonly spellcheck="false" '
-        f'aria-label="Fix prompt">{escape(fix_prompt(g, target))}</textarea></details></div></div></details>')
+        f"{ask}</div></details>")
 
 
 def to_html(result: ScanResult, target: str, when: str) -> str:
@@ -194,11 +213,12 @@ def to_html(result: ScanResult, target: str, when: str) -> str:
         f'<button type="button" data-level="{s}" aria-pressed="false"><b style="color:var(--{s})">{n}</b>{s}</button>'
         for s, n in counts.items() if n)
     cards = "".join(_card(i, g, target) for i, g in enumerate(groups, 1))
+    fixable = [g for g in groups if not g.managed_by]
     copy_all = (
-        f'<button type="button" class="btn" data-copy="p0">Copy one prompt to fix {"it" if len(groups) == 1 else f"all {len(groups)}"}</button>'
+        f'<button type="button" class="btn" data-copy="p0">Copy one prompt to fix {"it" if len(fixable) == 1 else f"all {len(fixable)}"}</button>'
         '<p class="hint">Paste it into Claude Code, Cursor or another assistant that has your project open.</p>'
-        f'<textarea id="p0" class="off" readonly tabindex="-1" aria-hidden="true">{escape(full_prompt(groups, target))}</textarea>'
-    ) if groups else ""
+        f'<textarea id="p0" class="off" readonly tabindex="-1" aria-hidden="true">{escape(full_prompt(fixable, target))}</textarea>'
+    ) if fixable else ""
     problems = f'<div class="filters" role="group" aria-label="Show by severity">{filters}</div>{cards}' if groups else "<p>Nothing to report.</p>"
     topics = "".join(
         f'<li><b>{escape(s.topic)}</b><span class="st" style="color:var(--{STATUS_COLOR.get(s.status, "info")})">{s.status}</span>'

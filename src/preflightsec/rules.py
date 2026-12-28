@@ -36,6 +36,7 @@ class Finding:
     title: str = ""
     fix: str = ""
     context: str = ""  # nearby source lines, with secrets already masked
+    managed_by: str = ""  # site builder that controls this, see platforms.py
 
     def __post_init__(self) -> None:
         rule = RULES[self.rule_id]
@@ -56,6 +57,7 @@ class ScanResult:
     scopes: set[str] = field(default_factory=set)  # which kinds of scan really ran, see checklist.SCOPES
     providers: set[str] = field(default_factory=set)  # paid services the project uses
     ignored: set[str] = field(default_factory=set)
+    platform: str = ""  # hosted site builder, such as Wix
 
     def add(self, rule_id: str, location: str, evidence: str = "", **kw: str) -> None:
         finding = Finding(rule_id, location, evidence, **kw)
@@ -68,6 +70,7 @@ class ScanResult:
         self.not_checked += other.not_checked
         self.scopes |= other.scopes
         self.providers |= other.providers
+        self.platform = self.platform or other.platform
 
 
 _ROTATE = (
