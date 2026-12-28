@@ -310,6 +310,28 @@ class CodeTests(unittest.TestCase):
         })
         self.assertEqual([(f.rule_id, f.location) for f in result.findings], [])
 
+    def test_bcrypt_low_rounds(self):
+        for files in (
+            {"a.js": "await bcrypt.hash(password, 4)"},
+            {"a.js": "bcrypt.hashSync(password, 9)"},
+            {"a.js": "bcryptjs.genSalt(8)"},
+            {"a.py": "bcrypt.gensalt(4)"},
+            {"a.py": "bcrypt.gensalt(rounds=8)"},
+        ):
+            with self.subTest(bad=files):
+                self.assertIn("weak-password-hash", rules(scan_files(files)))
+        for files in (
+            {"a.js": "await bcrypt.hash(password, 10)"},
+            {"a.js": "bcrypt.hashSync(password, 12)"},
+            {"a.js": "bcrypt.genSalt(12)"},
+            {"a.js": "bcrypt.hash(password, salt)"},
+            {"a.py": "bcrypt.gensalt(12)"},
+            {"a.py": "bcrypt.gensalt(rounds=10)"},
+            {"a.py": "bcrypt.gensalt()"},
+        ):
+            with self.subTest(safe=files):
+                self.assertNotIn("weak-password-hash", rules(scan_files(files)))
+
     def test_careful_endpoints_are_clean(self):
         result = scan_files({
             "app/api/admin/users/route.ts":
