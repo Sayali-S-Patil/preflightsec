@@ -310,6 +310,24 @@ class CodeTests(unittest.TestCase):
         })
         self.assertEqual([(f.rule_id, f.location) for f in result.findings], [])
 
+    def test_template_safe_filter(self):
+        for files in (
+            {"page.html": "<p>{{ comment|safe }}</p>"},
+            {"page.html": "<p>{{ comment | safe }}</p>"},
+            {"page.jinja2": "<div>{{ bio|truncate(80)|safe }}</div>"},
+            {"mail.j2": "{{ html_body|safe }}"},
+        ):
+            with self.subTest(bad=files):
+                self.assertIn("raw-html", rules(scan_files(files)))
+        for files in (
+            {"page.html": "<script>const data = {{ data|tojson|safe }};</script>"},
+            {"page.html": "<script>const data = {{ data | tojson | safe }};</script>"},
+            {"page.html": "<p>{{ comment }}</p>"},
+            {"page.html": "<p>{{ safe_label }}</p>"},
+            {"page.jinja2": "<p>{{ text|safety }}</p>"},
+        ):
+            with self.subTest(safe=files):
+                self.assertNotIn("raw-html", rules(scan_files(files)))
     def test_bcrypt_low_rounds(self):
         for files in (
             {"a.js": "await bcrypt.hash(password, 4)"},
