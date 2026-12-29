@@ -310,6 +310,23 @@ class CodeTests(unittest.TestCase):
         })
         self.assertEqual([(f.rule_id, f.location) for f in result.findings], [])
 
+    def test_go_sql_injection(self):
+        for files in (
+            {"main.go": 'db.Query(fmt.Sprintf("SELECT * FROM users WHERE id = %s", id))'},
+            {"main.go": 'db.QueryRowContext(ctx, fmt.Sprintf("SELECT name FROM users WHERE id = %d", id))'},
+            {"main.go": 'db.Exec(fmt.Sprintf("DELETE FROM sessions WHERE token = \'%s\'", tok))'},
+            {"main.go": 'db.Query("SELECT * FROM users WHERE id = " + id)'},
+        ):
+            with self.subTest(bad=files):
+                self.assertIn("sql-injection", rules(scan_files(files)))
+        for files in (
+            {"main.go": 'db.Query("SELECT * FROM users WHERE id = $1", id)'},
+            {"main.go": 'db.QueryRowContext(ctx, "SELECT name FROM users WHERE id = ?", id)'},
+            {"main.go": 'db.Exec("DELETE FROM sessions WHERE id = $1", id)'},
+            {"main.go": 'msg := fmt.Sprintf("selected user %s", name)'},
+        ):
+            with self.subTest(safe=files):
+                self.assertNotIn("sql-injection", rules(scan_files(files)))
     def test_template_safe_filter(self):
         for files in (
             {"page.html": "<p>{{ comment|safe }}</p>"},
